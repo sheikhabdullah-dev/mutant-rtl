@@ -8,7 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from mutant_rtl.bugs import Bug, find
 from mutant_rtl.cli import main
+from mutant_rtl.hunt import _differs, _write_test, hunt
+from mutant_rtl.prove import Prover
 from mutant_rtl.simulate import CAUGHT, MISSED, Bench
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
@@ -265,3 +268,48 @@ def test_a_hanging_simulation_is_stopped_and_counts_as_caught(project):
     )
     main(["loop.v", "--tb", "tb.v", "--no-tests"])
     assert result()["caught"] == 1
+
+
+def inspect(project, text, top):
+    project(design=text)
+    return Prover(Path.cwd(), ["design.v"], [], top)
+
+
+@pytest.mark.parametrize(
+    ("ports", "body", "problem"),
+    [
+        ("input c, d, inout p, output q", "assign p = c ? d : 1'bz;\nassign q = p;", "inout"),
+        (
+            "input c, d, output reg q, r",
+            "always @(posedge c) q <= d;\nalways @(negedge c) r <= d;",
+            "both edges",
+        ),
+        ("input c, d, output reg q", "always @(negedge c) q <= d;", "falling"),
+        ("input c, d, output reg q", "wire k = !(c & d);\nalways @(posedge k) q <= d;", "made inside"),
+        ("input c, d, output reg q", "always @(*) if (c) q = d;", "latches"),
+        ("input c, d, output reg q", "always @(posedge c) q <= d;", ""),
+    ],
+)
+def test_designs_that_yosys_cannot_follow_are_recognised(project, ports, body, problem):
+    found = inspect(project, f"module m({ports});\n{body}\nendmodule\n", "m").design.problem
+    assert problem in found and bool(problem) == bool(found)
+
+
+def test_a_test_that_does_not_show_the_bug_is_thrown_away(project):
+    prover = inspect(project, "module m(input a, b, output y);\nassign y = a & b;\nendmodule\n", "m")
+    bug = next(b for b in find(Path("design.v"), [], []) if b.new == "|")
+    assert _write_test(prover, bug, [{"a": "1", "b": "1"}], "same") == ""
+    assert "FAIL" in _write_test(prover, bug, [{"a": "0", "b": "1"}], "differs")
+
+
+def test_unknown_bits_are_not_a_difference():
+    assert not _differs("x1", "01")
+    assert _differs("x1", "00")
+    assert _differs("1", "x")
+
+
+def test_a_bug_that_does_not_compile_is_left_out(project):
+    project(m="module m(input a, output y);\nassign y = a;\nendmodule\n", tb=weak_bench("m", {"a": 1}, "#1"))
+    broken = Bug("m.v", 2, 40, 41, "a", "missing_module(", "nonsense", "assign y = a;", 11)
+    report = hunt(Bench(Path.cwd(), build=["m.v", "tb.v"]), None, [broken], 1, print)
+    assert (report.caught, report.invalid, report.missed, report.score()) == (0, 1, [], 100)

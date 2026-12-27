@@ -98,7 +98,7 @@ Four of the weakest:
 
 - Some missed bugs stay without an answer. They count as missed, so the score is never too high because of them.
 - Yosys reads Verilog and part of SystemVerilog. For other designs the list of missed bugs still works, but there are no proofs or new tests.
-- No tests are written for designs with `inout` ports or unusual port types.
+- In the new tests, `inout` ports are left unconnected, and only bugs that reach an output are found.
 - "Harmless" means the same hardware when both designs power up in the same state. Bugs in `initial` blocks are not planted.
 - VHDL is not supported.
 
