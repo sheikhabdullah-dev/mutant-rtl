@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { python: "3.11", slang: "pyslang==11.0.0" }
+          - { python: "3.13", slang: "pyslang" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: sudo apt-get update && sudo apt-get install -y iverilog yosys
+      - run: pip install "${{ matrix.slang }}" ruff==0.17.8 -e ".[test]"
+      - run: ruff check . && ruff format --check .
+      - run: python -m pytest -q
+      - name: README example
+        working-directory: examples
+        run: mutant-rtl fifo.v --tb fifo_tb.v --min-score 90 | tee result.txt && grep -q "100%" result.txt

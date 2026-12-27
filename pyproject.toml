@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mutant-rtl"
+description = "Find the bugs your Verilog testbench misses, and get the tests that catch them."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Sheikh Abdullah" }]
+keywords = ["verilog", "systemverilog", "mutation-testing", "verification", "testbench", "rtl", "fpga", "yosys"]
+dependencies = ["pyslang>=11"]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+mutant-rtl = "mutant_rtl.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "mutant_rtl.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "C4", "SIM", "RUF"]
+ignore = ["S602", "S603", "S607"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
